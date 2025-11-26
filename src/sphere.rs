@@ -20,6 +20,14 @@ impl Sphere {
             mat,
         }
     }
+    fn get_sphere_uv(p: &Point3) -> (f64, f64) {
+        let theta = (-p.y()).acos();
+        let phi = (-p.z()).atan2(p.x()) + std::f64::consts::PI;
+
+        let u = phi / (2.0 * std::f64::consts::PI);
+        let v = theta / std::f64::consts::PI;
+        (u, v)
+    }
 }
 
 impl Hittable for Sphere {
@@ -48,8 +56,10 @@ impl Hittable for Sphere {
         rec.p = r.at(rec.t);
         let outward_normal = (rec.p - self.center) / self.radius;
         rec.set_face_normal(r, outward_normal);
+        let (u, v) = Self::get_sphere_uv(&outward_normal);
+        rec.u = u;
+        rec.v = v;
         rec.mat = Some(Arc::clone(&self.mat));
-
         true
     }
 }

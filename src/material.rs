@@ -1,8 +1,9 @@
+use std::sync::Arc;
+
 use crate::hittable::HitRecord;
 use crate::ray::Ray;
-use crate::vec3::{dot, random_unit_vector, reflect, refract, Vec3};
-
-pub type Color = Vec3;
+use crate::texture::{SolidColor, Texture};
+use crate::vec3::{dot, random_unit_vector, reflect, refract, Vec3, Color};
 
 pub trait Material: Send + Sync {
     fn scatter(
@@ -15,12 +16,18 @@ pub trait Material: Send + Sync {
 }
 
 pub struct Lambertian {
-    albedo: Color,
+    tex: Arc<dyn Texture>,
 }
 
 impl Lambertian {
     pub fn new(albedo: Color) -> Self {
-        Self { albedo }
+        Self {
+            tex: Arc::new(SolidColor::new(albedo)),
+        }
+    }
+
+    pub fn new_texture(tex: Arc<dyn Texture>) -> Self {
+        Self { tex }
     }
 }
 
@@ -39,7 +46,7 @@ impl Material for Lambertian {
         }
 
         *scattered = Ray::new(rec.p, scatter_direction);
-        *attenuation = self.albedo;
+        *attenuation = self.tex.value(rec.u, rec.v, &rec.p);
         true
     }
 }

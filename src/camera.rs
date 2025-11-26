@@ -68,7 +68,6 @@ impl Camera {
             .map(|n| n.get())
             .unwrap_or(4);
 
-
         let rows_per_thread = (self.image_height as usize + num_threads - 1) / num_threads;
 
         let mut handles = Vec::new();

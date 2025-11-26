@@ -47,6 +47,8 @@ impl Hittable for HittableList {
                 rec.p = temp_rec.p;
                 rec.normal = temp_rec.normal;
                 rec.t = temp_rec.t;
+                rec.u = temp_rec.u;
+                rec.v = temp_rec.v;
                 rec.front_face = temp_rec.front_face;
                 rec.mat = temp_rec.mat.clone();
             }
