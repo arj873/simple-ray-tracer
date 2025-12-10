@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use crate::aabb::Aabb;
 use crate::hittable::{HitRecord, Hittable};
 use crate::interval::Interval;
 use crate::material::Material;
@@ -10,14 +11,18 @@ pub struct Sphere {
     center: Point3,
     radius: f64,
     mat: Arc<dyn Material>,
+    bbox: Aabb,
 }
 
 impl Sphere {
     pub fn new(center: Point3, radius: f64, mat: Arc<dyn Material>) -> Self {
+        let rvec = vec3::Vec3::new(radius, radius, radius);
+        let bbox = Aabb::new_points(center - rvec, center + rvec);
         Self {
             center,
             radius: radius.max(0.0),
             mat,
+            bbox,
         }
     }
     fn get_sphere_uv(p: &Point3) -> (f64, f64) {
@@ -61,5 +66,9 @@ impl Hittable for Sphere {
         rec.v = v;
         rec.mat = Some(Arc::clone(&self.mat));
         true
+    }
+
+    fn bounding_box(&self) -> Aabb {
+        self.bbox
     }
 }

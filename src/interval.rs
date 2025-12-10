@@ -11,6 +11,13 @@ impl Interval {
         Self { min, max }
     }
 
+    pub fn new_merged(a: Interval, b: Interval) -> Self {
+        Self {
+            min: a.min.min(b.min),
+            max: a.max.max(b.max),
+        }
+    }
+
     pub fn size(&self) -> f64 {
         self.max - self.min
     }
