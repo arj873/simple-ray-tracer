@@ -4,7 +4,7 @@ use std::sync::Arc;
 use crate::hittable::{HitRecord, Hittable};
 use crate::interval::Interval;
 use crate::ray::Ray;
-use crate::rtweekend::{degrees_to_radians, random_double, INFINITY};
+use rand::Rng;
 use crate::vec3::{cross, random_in_unit_disk, Point3, Vec3};
 
 pub type Color = Vec3;
@@ -20,6 +20,9 @@ pub struct Camera {
     pub vup: Vec3,
     pub defocus_angle: f64,
     pub focus_dist: f64,
+    pub background: Color,
+    pub min_samples: i32,
+    pub adaptive_threshold: f64,
 
     image_height: i32,
     pixel_samples_scale: f64,
@@ -47,6 +50,9 @@ impl Camera {
             vup: Vec3::new(0.0, 1.0, 0.0),
             defocus_angle: 0.0,
             focus_dist: 10.0,
+            background: Color::new(0.7, 0.8, 1.0),
+            min_samples: 10,
+            adaptive_threshold: 0.01,
             image_height: 0,
             pixel_samples_scale: 0.0,
             center: Point3::default(),
@@ -85,10 +91,10 @@ impl Camera {
 
             let world = Arc::clone(&world);
             let image_width = self.image_width;
-            let image_height = self.image_height;
+            let _image_height = self.image_height;
             let samples_per_pixel = self.samples_per_pixel;
             let max_depth = self.max_depth;
-            let pixel_samples_scale = self.pixel_samples_scale;
+            let _pixel_samples_scale = self.pixel_samples_scale;
             let pixel00_loc = self.pixel00_loc;
             let pixel_delta_u = self.pixel_delta_u;
             let pixel_delta_v = self.pixel_delta_v;
@@ -97,6 +103,9 @@ impl Camera {
             let defocus_disk_u = self.defocus_disk_u;
             let defocus_disk_v = self.defocus_disk_v;
             let scanlines_remaining = Arc::clone(&scanlines_remaining);
+            let background = self.background;
+            let min_samples = self.min_samples;
+            let adaptive_threshold = self.adaptive_threshold;
 
             let handle = tokio::task::spawn_blocking(move || {
                 let mut rows: Vec<Vec<Color>> = Vec::new();
@@ -105,21 +114,31 @@ impl Camera {
                     let mut row: Vec<Color> = Vec::new();
                     for i in 0..image_width {
                         let mut pixel_color = Color::new(0.0, 0.0, 0.0);
-                        for _ in 0..samples_per_pixel {
-                            let r = get_ray_static(
-                                i,
-                                j as i32,
-                                pixel00_loc,
-                                pixel_delta_u,
-                                pixel_delta_v,
-                                center,
-                                defocus_angle,
-                                defocus_disk_u,
-                                defocus_disk_v,
-                            );
-                            pixel_color += ray_color_static(&r, max_depth, world.as_ref());
+                        let mut sum_sq_color = Color::new(0.0, 0.0, 0.0);
+                        let mut samples_taken = 0;
+
+                        for _s in 0..samples_per_pixel {
+                            let r = get_ray_static(i, j as i32, pixel00_loc, pixel_delta_u, pixel_delta_v, center, defocus_angle, defocus_disk_u, defocus_disk_v);
+                            let sample_color = ray_color_static(&r, max_depth, world.as_ref(), background);
+                            pixel_color += sample_color;
+                            sum_sq_color += sample_color * sample_color;
+                            samples_taken += 1;
+
+                            if samples_taken >= min_samples && samples_taken % 10 == 0 {
+                                let n = samples_taken as f64;
+                                let mean = pixel_color / n;
+                                let variance = (sum_sq_color / n) - (mean * mean);
+                                
+                                let max_variance = variance.x().max(variance.y()).max(variance.z()).max(0.0);
+                                let std_dev = max_variance.sqrt();
+                                let std_err = std_dev / n.sqrt();
+
+                                if std_err < adaptive_threshold {
+                                    break;
+                                }
+                            }
                         }
-                        row.push(pixel_samples_scale * pixel_color);
+                        row.push(pixel_color / samples_taken as f64);
                     }
                     rows.push(row);
 
@@ -150,7 +169,7 @@ impl Camera {
             }
         }
 
-        eprintln!("\rDone.                    ");
+        eprintln!("\rDone");
     }
 
     fn initialize(&mut self) {
@@ -163,7 +182,7 @@ impl Camera {
 
         self.center = self.lookfrom;
 
-        let theta = degrees_to_radians(self.vfov);
+        let theta = self.vfov * std::f64::consts::PI / 180.0;
         let h = (theta / 2.0).tan();
         let viewport_height = 2.0 * h * self.focus_dist;
         let viewport_width = viewport_height * (self.image_width as f64 / self.image_height as f64);
@@ -181,16 +200,14 @@ impl Camera {
         let viewport_upper_left = self.center - (self.focus_dist * self.w) - viewport_u / 2.0 - viewport_v / 2.0;
         self.pixel00_loc = viewport_upper_left + 0.5 * (self.pixel_delta_u + self.pixel_delta_v);
 
-        let defocus_radius = self.focus_dist * degrees_to_radians(self.defocus_angle / 2.0).tan();
+        let defocus_radius = self.focus_dist * (self.defocus_angle / 2.0 * std::f64::consts::PI / 180.0).tan();
         self.defocus_disk_u = self.u * defocus_radius;
         self.defocus_disk_v = self.v * defocus_radius;
     }
 
     fn get_ray(&self, i: i32, j: i32) -> Ray {
         let offset = self.sample_square();
-        let pixel_sample = self.pixel00_loc
-            + ((i as f64 + offset.x()) * self.pixel_delta_u)
-            + ((j as f64 + offset.y()) * self.pixel_delta_v);
+        let pixel_sample = self.pixel00_loc + ((i as f64 + offset.x()) * self.pixel_delta_u) + ((j as f64 + offset.y()) * self.pixel_delta_v);
 
         let ray_origin = if self.defocus_angle <= 0.0 {
             self.center
@@ -208,7 +225,7 @@ impl Camera {
     }
 
     fn sample_square(&self) -> Vec3 {
-        Vec3::new(random_double() - 0.5, random_double() - 0.5, 0.0)
+        Vec3::new(rand::rng().random::<f64>() - 0.5, rand::rng().random::<f64>() - 0.5, 0.0)
     }
 
     fn ray_color(&self, r: &Ray, depth: i32, world: &dyn Hittable) -> Color {
@@ -218,7 +235,7 @@ impl Camera {
 
         let mut rec = HitRecord::default();
 
-        if world.hit(r, Interval::new(0.001, INFINITY), &mut rec) {
+        if world.hit(r, Interval::new(0.001, f64::INFINITY), &mut rec) {
             let mut scattered = Ray::default();
             let mut attenuation = Color::default();
             if let Some(mat) = &rec.mat {
@@ -252,10 +269,10 @@ fn get_ray_static(
     defocus_disk_u: Vec3,
     defocus_disk_v: Vec3,
 ) -> Ray {
-    let offset = Vec3::new(random_double() - 0.5, random_double() - 0.5, 0.0);
+    let offset = Vec3::new(rand::rng().random::<f64>() - 0.5, rand::rng().random::<f64>() - 0.5, 0.0);
     let pixel_sample = pixel00_loc
         + ((i as f64 + offset.x()) * pixel_delta_u)
-        + ((j as f64 + offset.y()) * pixel_delta_v);
++ ((j as f64 + offset.y()) * pixel_delta_v);
 
     let ray_origin = if defocus_angle <= 0.0 {
         center
@@ -268,27 +285,35 @@ fn get_ray_static(
     Ray::new(ray_origin, ray_direction)
 }
 
-fn ray_color_static(r: &Ray, depth: i32, world: &dyn Hittable) -> Color {
+fn ray_color_static(r: &Ray, depth: i32, world: &dyn Hittable, background: Color) -> Color {
     if depth <= 0 {
         return Color::new(0.0, 0.0, 0.0);
     }
 
     let mut rec = HitRecord::default();
 
-    if world.hit(r, Interval::new(0.001, INFINITY), &mut rec) {
-        let mut scattered = Ray::default();
-        let mut attenuation = Color::default();
-        if let Some(mat) = &rec.mat {
-            if mat.scatter(r, &rec, &mut attenuation, &mut scattered) {
-                return attenuation * ray_color_static(&scattered, depth - 1, world);
-            }
-        }
-        return Color::new(0.0, 0.0, 0.0);
+    if !world.hit(r, Interval::new(0.001, f64::INFINITY), &mut rec) {
+        return background;
     }
 
-    let unit_direction = r.direction().unit_vector();
-    let a = 0.5 * (unit_direction.y() + 1.0);
-    (1.0 - a) * Color::new(1.0, 1.0, 1.0) + a * Color::new(0.5, 0.7, 1.0)
+    let mut scattered = Ray::default();
+    let mut attenuation = Color::default();
+
+    let color_from_emission = if let Some(mat) = &rec.mat {
+        mat.emitted(rec.u, rec.v, &rec.p)
+    } else {
+        Color::new(0.0, 0.0, 0.0)
+    };
+
+    if let Some(mat) = &rec.mat {
+        if !mat.scatter(r, &rec, &mut attenuation, &mut scattered) {
+            return color_from_emission;
+        }
+        let color_from_scatter = attenuation * ray_color_static(&scattered, depth - 1, world, background);
+        return color_from_emission + color_from_scatter;
+    }
+
+    color_from_emission
 }
 
 fn linear_to_gamma(linear_component: f64) -> f64 {

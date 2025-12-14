@@ -1,9 +1,10 @@
 use std::sync::Arc;
+use rand::Rng;
 
 use crate::hittable::HitRecord;
 use crate::ray::Ray;
 use crate::texture::{SolidColor, Texture};
-use crate::vec3::{dot, random_unit_vector, reflect, refract, Vec3, Color};
+use crate::vec3::{dot, random_unit_vector, reflect, refract, Vec3, Color, Point3};
 
 pub trait Material: Send + Sync {
     fn scatter(
@@ -12,7 +13,13 @@ pub trait Material: Send + Sync {
         rec: &HitRecord,
         attenuation: &mut Color,
         scattered: &mut Ray,
-    ) -> bool;
+    ) -> bool {
+        false
+    }
+
+    fn emitted(&self, _u: f64, _v: f64, _p: &Point3) -> Color {
+        Color::new(0.0, 0.0, 0.0)
+    }
 }
 
 pub struct Lambertian {
@@ -117,8 +124,7 @@ impl Material for Dielectric {
 
         let cannot_refract = ri * sin_theta > 1.0;
         let direction =
-            if cannot_refract || Self::reflectance(cos_theta, ri) > crate::rtweekend::random_double()
-            {
+            if cannot_refract || Self::reflectance(cos_theta, ri) > rand::rng().random::<f64>() {
                 reflect(unit_direction, rec.normal)
             } else {
                 refract(unit_direction, rec.normal, ri)
@@ -126,5 +132,27 @@ impl Material for Dielectric {
 
         *scattered = Ray::new(rec.p, direction);
         true
+    }
+}
+
+pub struct DiffuseLight {
+    tex: Arc<dyn Texture>,
+}
+
+impl DiffuseLight {
+    pub fn new(tex: Arc<dyn Texture>) -> Self {
+        Self { tex }
+    }
+
+    pub fn new_color(emit: Color) -> Self {
+        Self {
+            tex: Arc::new(SolidColor::new(emit)),
+        }
+    }
+}
+
+impl Material for DiffuseLight {
+    fn emitted(&self, u: f64, v: f64, p: &Point3) -> Color {
+        self.tex.value(u, v, p)
     }
 }

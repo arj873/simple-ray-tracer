@@ -1,4 +1,4 @@
-use crate::rtweekend::INFINITY;
+
 
 #[derive(Clone, Copy, Debug)]
 pub struct Interval {
@@ -41,13 +41,13 @@ impl Interval {
     }
 
     pub const EMPTY: Interval = Interval {
-        min: INFINITY,
-        max: -INFINITY,
+        min: f64::INFINITY,
+        max: -f64::INFINITY,
     };
 
     pub const UNIVERSE: Interval = Interval {
-        min: -INFINITY,
-        max: INFINITY,
+        min: -f64::INFINITY,
+        max: f64::INFINITY,
     };
 }
 

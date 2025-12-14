@@ -1,7 +1,7 @@
 use std::fmt;
 use std::ops::{Add, AddAssign, Div, DivAssign, Index, IndexMut, Mul, MulAssign, Neg, Sub};
 
-use crate::rtweekend::{random_double, random_double_range};
+use rand::Rng;
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Vec3 {
@@ -41,15 +41,11 @@ impl Vec3 {
     }
 
     pub fn random() -> Vec3 {
-        Vec3::new(random_double(), random_double(), random_double())
+        Vec3::new(rand::rng().random::<f64>(), rand::rng().random::<f64>(), rand::rng().random::<f64>())
     }
 
     pub fn random_range(min: f64, max: f64) -> Vec3 {
-        Vec3::new(
-            random_double_range(min, max),
-            random_double_range(min, max),
-            random_double_range(min, max),
-        )
+        Vec3::new(rand::rng().random_range(min..max), rand::rng().random_range(min..max), rand::rng().random_range(min..max))
     }
 
     pub fn near_zero(&self) -> bool {
@@ -90,11 +86,7 @@ impl Add for Vec3 {
     type Output = Self;
 
     fn add(self, other: Self) -> Self::Output {
-        Self::new(
-            self.e[0] + other.e[0],
-            self.e[1] + other.e[1],
-            self.e[2] + other.e[2],
-        )
+        Self::new(self.e[0] + other.e[0], self.e[1] + other.e[1], self.e[2] + other.e[2])
     }
 }
 
@@ -110,11 +102,7 @@ impl Sub for Vec3 {
     type Output = Self;
 
     fn sub(self, other: Self) -> Self::Output {
-        Self::new(
-            self.e[0] - other.e[0],
-            self.e[1] - other.e[1],
-            self.e[2] - other.e[2],
-        )
+        Self::new(self.e[0] - other.e[0], self.e[1] - other.e[1], self.e[2] - other.e[2])
     }
 }
 
@@ -122,11 +110,7 @@ impl Mul for Vec3 {
     type Output = Self;
 
     fn mul(self, other: Self) -> Self::Output {
-        Self::new(
-            self.e[0] * other.e[0],
-            self.e[1] * other.e[1],
-            self.e[2] * other.e[2],
-        )
+        Self::new(self.e[0] * other.e[0], self.e[1] * other.e[1], self.e[2] * other.e[2])
     }
 }
 
@@ -173,11 +157,7 @@ pub fn dot(u: Vec3, v: Vec3) -> f64 {
 }
 
 pub fn cross(u: Vec3, v: Vec3) -> Vec3 {
-    Vec3::new(
-        u.e[1] * v.e[2] - u.e[2] * v.e[1],
-        u.e[2] * v.e[0] - u.e[0] * v.e[2],
-        u.e[0] * v.e[1] - u.e[1] * v.e[0],
-    )
+    Vec3::new(u.e[1] * v.e[2] - u.e[2] * v.e[1], u.e[2] * v.e[0] - u.e[0] * v.e[2], u.e[0] * v.e[1] - u.e[1] * v.e[0])
 }
 
 pub fn unit_vector(v: Vec3) -> Vec3 {
@@ -205,11 +185,7 @@ pub fn random_on_hemisphere(normal: Vec3) -> Vec3 {
 
 pub fn random_in_unit_disk() -> Vec3 {
     loop {
-        let p = Vec3::new(
-            random_double_range(-1.0, 1.0),
-            random_double_range(-1.0, 1.0),
-            0.0,
-        );
+        let p = Vec3::new(rand::rng().random_range(-1.0..1.0), rand::rng().random_range(-1.0..1.0), 0.0);
         if p.length_squared() < 1.0 {
             return p;
         }

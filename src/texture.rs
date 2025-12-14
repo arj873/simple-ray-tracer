@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use crate::perlin::Perlin;
 use crate::vec3::{Color, Point3};
 
 pub trait Texture: Send + Sync {
@@ -82,7 +83,7 @@ impl ImageTexture {
                 let width = rgb_image.width();
                 let height = rgb_image.height();
                 let image_data = rgb_image.into_raw();
-                eprintln!("Loaded image {}x{}", width, height);
+                // eprintln!("{}x{}", width, height);
                 Self {
                     image_data,
                     width,
@@ -90,7 +91,7 @@ impl ImageTexture {
                 }
             }
             Err(e) => {
-                eprintln!("ERROR: Could not load image file '{}': {}", filename, e);
+                eprintln!("No image file");
                 Self {
                     image_data: Vec::new(),
                     width: 0,
@@ -102,7 +103,6 @@ impl ImageTexture {
 
     fn pixel_data(&self, x: u32, y: u32) -> (u8, u8, u8) {
         if self.image_data.is_empty() {
-            eprintln!("ERROR: No image data");
             return (255, 0, 255);
         }
 
@@ -121,7 +121,7 @@ impl ImageTexture {
 impl Texture for ImageTexture {
     fn value(&self, u: f64, v: f64, _p: &Point3) -> Color {
         if self.height == 0 {
-            eprintln!("ERROR: No image data");
+            eprintln!("No image");
             return Color::new(0.0, 1.0, 1.0);
         }
 
@@ -132,13 +132,30 @@ impl Texture for ImageTexture {
         let j = (v * self.height as f64) as u32;
 
         let (r, g, b) = self.pixel_data(i, j);
-        // eprintln!("{} {} {}", r, g, b);
 
         let color_scale = 1.0 / 255.0;
-        Color::new(
-            color_scale * r as f64,
-            color_scale * g as f64,
-            color_scale * b as f64,
-        )
+        Color::new(color_scale * r as f64, color_scale * g as f64, color_scale * b as f64)
+    }
+}
+
+pub struct NoiseTexture {
+    noise: Perlin,
+    scale: f64,
+    albedo: Color,
+}
+
+impl NoiseTexture {
+    pub fn new(scale: f64, albedo: Color) -> Self {
+        Self {
+            noise: Perlin::new(),
+            scale,
+            albedo,
+        }
+    }
+}
+
+impl Texture for NoiseTexture {
+    fn value(&self, _u: f64, _v: f64, p: &Point3) -> Color {
+        self.albedo * (1.0 + (self.scale * p.z() + 10.0 * self.noise.turb(p, 7)).sin())
     }
 }

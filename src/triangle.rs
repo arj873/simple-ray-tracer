@@ -44,7 +44,6 @@ impl Hittable for Triangle {
         let pvec = cross(r.direction(), self.v);
         let det = dot(self.u, pvec);
 
-        // if det is near zero, ray lies in plane of triangle or is parallel to it
         if det.abs() < 1e-8 {
             return false;
         }
