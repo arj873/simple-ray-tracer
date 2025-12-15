@@ -1,0 +1,202 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Journal Article
+% LaTeX Template
+% Version 2.0 (February 7, 2023)
+%
+% This template originates from:
+% https://www.LaTeXTemplates.com
+%
+% Author:
+% Vel (vel@latextemplates.com)
+%
+% License:
+% CC BY-NC-SA 4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/)
+%
+% NOTE: The bibliography needs to be compiled using the biber engine.
+%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+%----------------------------------------------------------------------------------------
+%	PACKAGES AND OTHER DOCUMENT CONFIGURATIONS
+%----------------------------------------------------------------------------------------
+
+\documentclass[
+	a4paper, % Paper size, use either a4paper or letterpaper
+	10pt, % Default font size, can also use 11pt or 12pt, although this is not recommended
+	unnumberedsections, % Comment to enable section numbering
+	twoside, % Two side traditional mode where headers and footers change between odd and even pages, comment this option to make them fixed
+]{LTJournalArticle}
+
+\addbibresource{sample.bib} % BibLaTeX bibliography file
+
+%----------------------------------------------------------------------------------------
+%	TITLE SECTION
+%----------------------------------------------------------------------------------------
+
+\title{Simple Ray Tracer in Rust}
+
+
+%----------------------------------------------------------------------------------------
+
+\begin{document}
+
+\maketitle % Output the title section
+
+%----------------------------------------------------------------------------------------
+%	ARTICLE CONTENTS
+%----------------------------------------------------------------------------------------
+
+\section{Introduction}
+
+The ray tracer is implemented in Rust, chosen for its performance characteristics and memory safety. The architecture follows an object-oriented design with trait-based polymorphism for materials and hittable objects.
+
+
+\section{Features}
+
+
+
+\subsection{Camera System}
+
+The camera system, implemented in \texttt{src/camera.rs}, simulates a virtual camera that defines the origin and direction of rays cast into the scene. You can configure the camera by position (\texttt{lookfrom}), target point (\texttt{lookat}), up vector (\texttt{vup}), vertical field of view (\texttt{vfov}), aspect ratio (\texttt{aspect\_ratio}), and image width (\texttt{image\_width}).
+
+\subsection{Anti-Aliasing}
+
+Anti-aliasing is a method to reduce visual artifacts such as jagged edges. It is implemented in the \texttt{render} method in \texttt{src/camera.rs}, where the renderer iterates through a specified number of samples for each pixel (\texttt{samples\_per\_pixel}). For every sample, a ray is generated with a random offset within the pixel's area using the \texttt{get\_ray} function. The colors returned by these rays are combined and then averaged to produce the final pixel color.
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=0.49\linewidth]{images/antialiasing.png}
+    \includegraphics[width=0.47\linewidth]{images/noantialiasing.png}
+    \caption{Anti-aliasing example}
+    \label{fig:antialiasing}
+\end{figure}
+
+\subsection{Ray-Sphere Intersection}
+
+Sphere intersection is handled in the \texttt{hit} method in \texttt{src/sphere.rs}. It substitutes the ray equation$(P(t)=A+t,b$ into the sphere equation $|P-C|^2=r^2$, which produces a quadratic in $t$. The code checks the discriminant, if it’s negative, the ray doesn’t hit the sphere. If it’s non-negative, it picks the closest solution that falls within the allowed $t$ range (\texttt{ray\_t}). When a hit is found, it computes the outward normal and the UV coordinates using spherical mapping.
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=0.75\linewidth]{images/sphere.png}
+    \caption{Sphere example}
+    \label{fig:sphere}
+\end{figure}
+
+
+\subsection{Ray-Triangle Intersection}
+
+Triangle intersection is handled in \texttt{src/triangle.rs} by directly computing barycentric coordinates $(u, v)$ for the ray-plane intersection point. The method first calculates the determinant of the system to ensure the ray is not parallel to the triangle. If valid, it solves for the intersection time $t$ and the coordinate pair $(u, v)$. The intersection is accepted if $t$ is within the valid range and the coordinates satisfy the barycentric conditions $u \ge 0, v \ge 0$, and $u+v \le 1$, which confirms the point lies within the triangle's boundaries.
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=0.75\linewidth]{images/triangle.png}
+    \caption{Triangle example}
+    \label{fig:triangle}
+\end{figure}
+
+
+
+\subsection{Acceleration Structure}
+
+A Bounding Volume Hierarchy (BVH) is used to accelerate ray-scene intersection. The BVH is constructed using the Surface Area Heuristic (SAH), which minimizes expected traversal cost:
+
+\begin{equation}
+    C = C_{\mathrm{trav}} + \frac{SA_L}{SA_P} N_L C_{\mathrm{isect}} + \frac{SA_R}{SA_P} N_R C_{\mathrm{isect}}
+\end{equation}
+
+
+\subsection{Materials}
+
+\subsubsection{Diffuse (Lambertian)}
+
+Diffuse materials scatter rays uniformly across the hemisphere, weighted by the cosine of the angle from the normal, to like a matte surface like paper.
+
+\begin{figure}[t]
+    \includegraphics[width=0.75\linewidth]{images/Lambertian.png}
+    \caption{A sphere with a diffuse material.}
+    \label{fig:diffuse}
+\end{figure}
+
+
+\subsection{Specular (Metal)}
+
+Metallic materials reflect rays about the surface normal with optional fuzziness controlled by a roughness parameter.
+
+\begin{figure}[t]
+    \includegraphics[width=0.75\linewidth]{images/Specular.png}
+    \caption{A sphere with a metallic material.}
+    \label{fig:metallic}
+\end{figure}
+
+\subsection{Dielectric}
+
+Dielectric materials (glass, water) use Fresnel equations with Schlick's approximation:
+
+\begin{equation}
+    R(\theta) = R_0 + (1 - R_0)(1 - \cos\theta)^5
+\end{equation}
+
+\begin{figure}[t]
+    \includegraphics[width=0.75\linewidth]{images/Dielectric.png}
+    \caption{A sphere with a dielectric material.}
+    \label{fig:dielectric}
+\end{figure}
+
+\subsection{Emissive}
+
+Emissive materials act as light sources, returning their emission color directly without scattering.
+
+\begin{figure}[t]
+    \includegraphics[width=0.75\linewidth]{images/Emissive.png}
+    \caption{A sphere with an emissive material.}
+    \label{fig:emissive}
+\end{figure}
+
+
+
+\subsection{Textures}
+
+Textures are loaded from image files using \texttt{image crate/stb\_image/etc.}. UV coordinates are computed depending on the primitive type, spherical mapping for spheres using $(\phi, \theta)$ and barycentric interpolation for triangles. 
+
+\begin{figure}[t]
+    \includegraphics[width=0.75\linewidth]{images/Texture.png}
+    \caption{A sphere with a texture.}
+    \label{fig:textures}
+\end{figure}
+
+
+
+\subsection{Parallelization}
+
+Parallel rendering is implemented in \texttt{src/camera.rs} using the \texttt{tokio} asynchronous runtime. The \texttt{render} method automatically detects the number of available CPU cores and spawns a corresponding number of blocking tasks. The image is divided into horizontal stripes, with each thread processing a distinct chunk of rows. This approach maximizes CPU utilization and significantly reduces render times for high-sample images.
+
+\subsection{Object Instancing}
+
+Instancing allows for the reuse of geometry with different transformations. Implemented in \texttt{src/instance.rs}, the \texttt{Translate} and \texttt{RotateY} structs wrap any \texttt{Hittable} object. When a ray intersects an instance, the ray is transformed into the object's local coordinate space using the inverse of the instance's transformation. This allows the underlying object's intersection logic to remain unchanged while appearing positioned or rotated in the scene.
+
+\subsection{Perlin Noise}
+
+Procedural textures are generated algorithmically rather than being stored as bitmaps. A Perlin noise implementation is provided in \texttt{src/perlin.rs}, capable of generating smooth, natural-looking patterns. The \texttt{NoiseTexture} in \texttt{src/texture.rs} utilizes this to create marble-like textures.
+
+\begin{figure}[t]
+    \includegraphics[width=0.75\linewidth]{images/Perlin.png}
+    \caption{A sphere with a Perlin noise texture.}
+    \label{fig:perlin}
+\end{figure}
+
+
+\subsection{Defocus Blur (Depth of Field)}
+
+Defocus blur simulates the finite aperture of real-world cameras. Implemented in \texttt{src/camera.rs}, it generates rays originating from a random point on a virtual lens (defocus disk) rather than a single point. Parameters \texttt{defocus\_angle} and \texttt{focus\_dist} control the strength of the blur and the plane of perfect focus, respectively. This creates a depth of field effect where objects at the focal distance appear sharp, while those closer or further away appear blurred.
+
+\section{Results}
+
+\begin{figure*}[t]
+    \centering
+    \fbox{\parbox{0.95\textwidth}{\centering\vspace{3cm}IMAGE: Full-page showcase render. Complex scene demonstrating all features working together---multiple material types, textured surfaces, mesh geometry, proper lighting. This is your ``money shot'' for portfolios.\vspace{3cm}}}
+    \caption{Final showcase render demonstrating all implemented features.}
+    \label{fig:showcase}
+\end{figure*}
+
+
+\end{document}
